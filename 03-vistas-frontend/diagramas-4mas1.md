@@ -198,15 +198,24 @@ sequenceDiagram
     E->>UI: Click "Continuar"
     UI->>S: setNuevaEvalStep(3)
 
-    Note over E,A: === PASO 3: Evaluar por Criterios ===
-    loop Para cada criterio
-        E->>UI: Selecciona nivel (1-7) del descriptor
-        UI->>S: setNuevaEvalNotas({itemId: nota})
-        Note right of UI: Auto-avance al siguiente
+    Note over E,A: === PASO 3: Evaluar por Criterios (Mecánica Completa) ===
+    loop Para cada item (columna izquierda)
+        E->>UI: Ve item actual con 7 tarjetas de descriptores (1-7)
+        alt Click en tarjeta (entero 1-7)
+            E->>UI: handleSelectNota(itemId, nota)
+            UI->>S: setNuevaEvalNotas({itemId: nota})
+            UI->>UI: scoredItemIds.add(itemId)
+            UI->>UI: Tarjeta destacada (ring + checkmark)
+            Note right of UI: Auto-avance 350ms al siguiente item
+        else Ajuste con slider (decimal step=0.5)
+            E->>UI: Drag slider en panel derecho
+            UI->>S: setNuevaEvalNotas({itemId: v})
+            UI->>UI: scoredItemIds.add(itemId)
+        end
     end
-    E->>UI: Ajusta sliders (opcional)
-    UI->>UI: Calcula nota estimada en tiempo real
-    E->>UI: Click "Continuar"
+    UI->>UI: Nota estimada en tiempo real (footer panel derecho)
+    Note right of UI: totalPond = Σ(nota × ponderación)<br/>Items no evaluados asumen 4.0<br/>Indicador: Aprobación / Reprobación / Gatekeeper
+    E->>UI: Click "Continuar" (habilitado cuando allItemsScored)
     UI->>S: setNuevaEvalStep(4)
 
     Note over E,A: === PASO 4: Revisar y Calcular ===
@@ -453,10 +462,12 @@ graph TD
         S7["Revisa criterios y ponderaciones"]
     end
 
-    subgraph "Paso 3: Evaluacion"
-        S8["Para cada item:<br/>Ver info → Seleccionar nivel → Auto-avance"]
-        S9["Ajusta con sliders (opcional)"]
-        S10["Ver nota estimada en tiempo real"]
+    subgraph "Paso 3: Evaluacion (Mecánica Completa)"
+        S8["Ver item actual con 7 tarjetas (1-7)"]
+        S8a["Click tarjeta → handleSelectNota"]
+        S8b["Auto-avance 350ms al siguiente"]
+        S9["Ajustar con slider (step=0.5) en panel derecho"]
+        S10["Nota estimada real-time (footer)<br/>Σ(nota × ponderación), no-eval = 4.0"]
     end
 
     subgraph "Paso 4: Resultado"
@@ -468,11 +479,16 @@ graph TD
     S1 --> S2 --> S3 --> S4 --> S5
     S5 -->|"Continuar"| S6
     S6 --> S7 -->|"Continuar"| S8
-    S8 --> S9 --> S10
+    S8 --> S8a --> S8b
+    S8b --> S9
+    S8a --> S10
+    S9 --> S10
     S10 -->|"Continuar"| S11
     S11 --> S12 --> S13
 
     style S8 fill:#F2CC8F,stroke:#3D405B
+    style S8a fill:#F2CC8F,stroke:#3D405B
+    style S9 fill:#F2CC8F,stroke:#3D405B
     style S13 fill:#81B29A,stroke:#3D405B
 ```
 

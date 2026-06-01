@@ -1095,167 +1095,191 @@
 ### HU-34: Seleccionar calificación desde tarjetas de descriptores (niveles 1-7)
 
 **Como** evaluador
-**Quiero** seleccionar la calificación de un criterio desde tarjetas que muestran los descriptores de cada nivel (1-7)
-**Para** asignar una calificación fundamentada, leyendo el descriptor que mejor describe el nivel de desempeño observado
+**Quiero** seleccionar la calificación de un criterio haciendo clic en una tarjeta de descriptor (niveles 1-7)
+**Para** asignar una calificación fundamentada al leer el descriptor que mejor describe el nivel de desempeño observado
 
 **Criterios de Aceptación:**
-1. Para cada criterio, se muestran 7 tarjetas correspondientes a los niveles 1-7.
-2. Cada tarjeta muestra: número de nivel (1-7), descriptor resumido, bullets clave del descriptor.
-3. Las tarjetas están ordenadas de menor (1) a mayor (7) de izquierda a derecha.
-4. Al hacer clic en una tarjeta, se selecciona esa calificación para el criterio.
-5. La tarjeta seleccionada se destaca visualmente (borde resaltado, fondo coloreado).
-6. Se puede cambiar la selección haciendo clic en otra tarjeta antes de avanzar.
-7. Las tarjetas usan colores semánticos: niveles bajos (1-3) en tonos rojizos, medios (4) en amarillo, altos (5-7) en tonos verdosos.
+1. Para cada criterio, se muestran **7 tarjetas clickeables** correspondientes a los niveles 1-7, dispuestas en un grid de 3 columnas en desktop (`md:grid-cols-3`) y 1 columna en móvil.
+2. Cada tarjeta es un `motion.button` que muestra: **badge de nivel** (1-7), **etiqueta** (Insuficiente→Excelente), y **hasta 3 bullets** del descriptor con `line-clamp-2`. Si hay más de 3 bullets, muestra `+N más`.
+3. Las tarjetas están ordenadas de menor (1) a mayor (7), de izquierda a derecha y de arriba abajo.
+4. Al hacer **clic** en una tarjeta, se ejecuta `handleSelectNota(item.id, nivel)` que:
+   - Actualiza el store: `store.setNuevaEvalNotas({ ...notas, [itemId]: nota })`
+   - Marca el item como evaluado: `scoredItemIds.add(itemId)`
+   - Programa auto-avance al siguiente item tras 350ms (ver HU-36)
+5. La tarjeta seleccionada se destaca visualmente con: `ring-2 ring-offset-1 ring-[#E07A5F]`, fondo coloreado según nivel (`notaColors[nivel].bg`), borde coloreado (`notaColors[nivel].border`), y un icono `Check` en la esquina.
+6. Se puede volver a hacer clic en otra tarjeta del mismo item para **cambiar la selección** en cualquier momento (no hay bloqueo).
+7. Las tarjetas usan colores semánticos por nivel: 1=red, 2=orange, 3=amber, 4=yellow, 5=lime, 6=emerald, 7=verde (#81B29A).
+8. Si no hay descriptor para un nivel, la tarjeta muestra `"Sin descriptor"` en itálica.
+9. Cada tarjeta tiene `min-h-[100px]`, animación `whileHover={{ y: -1 }}` y `whileTap={{ scale: 0.97 }}`.
+10. Los descriptores mostrados dependen del contexto de carrera y estudiante seleccionado, resueltos mediante `findDescriptor()` con cadena de fallback.
 
 **Flujo Principal:**
-1. El evaluador lee el criterio actual.
-2. Revisa las tarjetas de descriptores para cada nivel.
+1. El evaluador lee el criterio actual (nombre, tipo, ponderación, excluyencia).
+2. Revisa las 7 tarjetas de descriptores, leyendo los bullets de cada nivel.
 3. Compara el desempeño observado con los descriptores.
 4. Hace clic en la tarjeta que mejor representa el nivel observado.
-5. La tarjeta se selecciona y se destaca visualmente.
-6. El sistema avanza automáticamente al siguiente item.
+5. La tarjeta se destaca visualmente (ring, fondo, checkmark).
+6. La nota se registra en el store y el item se marca como evaluado.
+7. Tras 350ms, el sistema avanza automáticamente al siguiente item.
 
 **Reglas de Negocio:**
-- La calificación debe ser un entero entre 1 y 7.
-- La selección es obligatoria para cada criterio.
-- Una vez seleccionado, se puede cambiar antes de finalizar la evaluación.
-- Los descriptores mostrados dependen del contexto de carrera y estudiante seleccionado.
+- La calificación inicial al hacer clic en tarjeta es un **entero** entre 1 y 7.
+- La selección es obligatoria para cada criterio (se requiere para avanzar al Paso 4).
+- Se puede cambiar la selección haciendo clic en otra tarjeta o ajustando el slider.
+- Los descriptores se resuelven por contexto: `findDescriptor(descriptores, notaNivel, ctxCarrera, cantidadEstudiantes)` con fallback.
+- Si el item ya estaba evaluado, hacer clic en otra tarjeta actualiza la nota inmediatamente.
 
 **Dependencias:**
-- Tabla `RubricDescriptor` con campos `level`, `description`, `bullets`, `careerContext`, `studentContext`.
-- Contexto de evaluación (carrera, estudiante) para resolver descriptores.
+- Modelo `DescriptorDesempeno` con campos `notaNivel`, `etiqueta`, `contextoCarrera`, `contextoEstudiantes`, `bulletPoints` (JSON array).
+- Store: `nuevaEvalNotas` (Record<string, number>), `nuevaEvalCarreraId`, `nuevaEvalCantidadEstudiantes`.
+- Función `findDescriptor()` con cadena de fallback.
+- Función `notaColors` para mapeo de colores por nivel.
 
 ---
 
-### HU-35: Ver descriptor con bullets para cada nivel
+### HU-35: Ver bullets del descriptor en cada tarjeta de nivel
 
 **Como** evaluador
-**Quiero** ver el descriptor detallado con bullets para cada nivel de calificación
-**Para** tener claridad sobre lo que significa cada nivel y hacer una calificación más objetiva
+**Quiero** ver los bullets (items clave) del descriptor dentro de cada tarjeta de nivel
+**Para** comprender rápidamente lo que significa cada nivel sin necesidad de expandir nada
 
 **Criterios de Aceptación:**
-1. Cada tarjeta de nivel muestra el descriptor principal como texto.
-2. Debajo del descriptor, se muestran los bullets (items clave) en formato de lista.
-3. Los bullets usan iconos de check o punto para cada item.
-4. El texto es legible y no se trunca (se permite scroll dentro de la tarjeta si es necesario).
-5. Al hacer hover sobre una tarjeta, se puede expandir para ver el descriptor completo si está colapsado.
-6. Los bullets son específicos del contexto de carrera y estudiante seleccionado.
+1. Cada tarjeta muestra los bullets del descriptor como texto con prefijo `•`, en tamaño `text-[11px]` con `line-clamp-2`.
+2. Se muestran **máximo 3 bullets** por tarjeta. Si hay más, se muestra `+N más` en `text-[10px]` itálica.
+3. Los bullets son específicos del contexto de carrera y estudiante seleccionado, obtenidos vía `findDescriptor()`.
+4. Si no hay bullets definidos para un nivel (descriptor vacío), se muestra `"Sin descriptor"` en itálica.
+5. Los bullets de la tarjeta seleccionada se muestran en `text-[#1A1A1A]/80`; los no seleccionados en `text-[#8A8578]`.
 
 **Flujo Principal:**
-1. El evaluador visualiza las tarjetas de niveles.
-2. Lee los descriptores y bullets de cada tarjeta.
-3. Compara los bullets con el desempeño observado.
-4. Selecciona la tarjeta cuyo descriptor mejor se ajusta.
+1. El evaluador lee los bullets de cada tarjeta de nivel.
+2. Compara los bullets con el desempeño observado.
+3. Selecciona la tarjeta cuyos bullets mejor describen el desempeño.
 
 **Reglas de Negocio:**
-- Los bullets son parte integral del descriptor y ayudan a la objetividad de la calificación.
-- Si no hay bullets definidos para un nivel, solo se muestra el descriptor textual.
-- Los bullets se almacenan como un array de strings en la base de datos.
+- Los bullets se almacenan como JSON array (`bulletPoints`) en la tabla `descriptores_desempeno`.
+- Se parsean con `parseJsonSafe<string[]>(desc.bulletPoints, [])`.
+- Si el array está vacío o el descriptor no existe, se muestra `"Sin descriptor"`.
+- No existe funcionalidad de hover-expand ni scroll dentro de la tarjeta; el contenido se trunca con `line-clamp-2`.
 
 **Dependencias:**
-- Tabla `RubricDescriptor` con campos `description` y `bullets` (JSON/string array).
-- Resolución de contexto para descriptores específicos.
+- Modelo `DescriptorDesempeno.bulletPoints` (JSON string → string[]).
+- Contexto de evaluación (carrera, cantidad estudiantes) para resolver descriptores.
 
 ---
 
-### HU-36: Auto-avance al siguiente item tras selección
+### HU-36: Auto-avance al siguiente item tras selección de tarjeta
 
 **Como** evaluador
 **Quiero** que el sistema avance automáticamente al siguiente item después de seleccionar una calificación
-**Para** agilizar el proceso de evaluación y reducir la cantidad de clics necesarios
+**Para** agilizar el proceso de evaluación sin necesidad de clics adicionales
 
 **Criterios de Aceptación:**
-1. Al seleccionar una tarjeta de calificación, el sistema espera 1 segundo (con animación de transición) y luego avanza al siguiente item.
-2. Se muestra una animación suave de transición entre items (slide o fade).
-3. Si es el último item, el sistema avanza al Paso 4 (Revisar y Calcular).
-4. El usuario puede desactivar el auto-avance en la configuración.
-5. Con auto-avance desactivado, se muestra un botón "Siguiente" después de seleccionar.
-6. Durante la transición, se puede cancelar el auto-avance haciendo clic en "Deshacer".
+1. Al hacer clic en una tarjeta, se ejecuta `handleSelectNota()` que programa un `setTimeout(() => setCurrentItemIdx(currentIdx + 1), 350)`.
+2. El delay es de **350ms** — suficiente para que el evaluador vea la confirmación visual (tarjeta destacada) antes de la transición.
+3. El auto-avance **solo ocurre si el item actual no es el último** (`currentIdx < sortedItems.length - 1`).
+4. Si es el último item, **no hay auto-avance al Paso 4**. El evaluador permanece en el Paso 3 y debe hacer clic en "Continuar" manualmente.
+5. No existe configuración para desactivar el auto-avance; siempre está activo.
+6. No existe botón "Deshacer" ni mecanismo de cancelación del auto-avance.
+7. Si el evaluador navega manualmente a otro item durante los 350ms (ej: clic en indicador de progreso), el `setCurrentItemIdx` del timeout puede sobreescribir la navegación manual.
 
 **Flujo Principal:**
-1. El evaluador selecciona una calificación para el item actual.
+1. El evaluador hace clic en una tarjeta de descriptor.
 2. La tarjeta se destaca visualmente confirmando la selección.
-3. Tras una breve pausa (1s), el sistema transiciona al siguiente item.
-4. El proceso se repite hasta completar todos los items.
-5. Al completar el último item, se navega al Paso 4.
+3. La nota se registra en `store.nuevaEvalNotas` y el item se marca en `scoredItemIds`.
+4. Tras 350ms, el sistema cambia `currentItemIdx` al siguiente item.
+5. La columna izquierda se actualiza mostrando el nuevo item con sus 7 tarjetas.
+6. El proceso se repite hasta llegar al último item.
 
 **Reglas de Negocio:**
-- El auto-avance solo ocurre si la selección es confirmada (no durante hover).
-- El delay de 1 segundo permite al evaluador cambiar su selección si cometió un error.
-- Si el evaluador navega manualmente a otro item durante el delay, el auto-avance se cancela.
+- El auto-avance es incondicional: no se puede desactivar.
+- El delay es fijo en 350ms (no configurable).
+- Si el evaluador cambia la selección del mismo item antes de los 350ms, el auto-avance ya está programado y se ejecutará igual.
+- El auto-avance NO navega al Paso 4 automáticamente al completar el último item.
 
 **Dependencias:**
-- Estado de evaluación en el cliente (calificaciones asignadas).
-- Configuración de auto-avance del usuario.
-- Animaciones CSS o Framer Motion para transiciones.
+- Estado local `currentItemIdx` y `scoredItemIds` en `NuevaEvalTab`.
+- Store: `nuevaEvalNotas` para registrar la calificación.
+- `sortedItems` para determinar el índice del siguiente item.
 
 ---
 
 ### HU-37: Ajustar notas con sliders en panel de resultados acumulados
 
 **Como** evaluador
-**Quiero** ajustar las calificaciones asignadas usando sliders en un panel lateral de resultados
-**Para** refinar las calificaciones de forma precisa sin tener que navegar item por item
+**Quiero** ajustar las calificaciones usando sliders en el panel derecho de resultados acumulados
+**Para** refinar las calificaciones de forma precisa (incluyendo valores decimales) sin necesidad de volver a hacer clic en las tarjetas
 
 **Criterios de Aceptación:**
-1. Existe un panel lateral (o inferior) que muestra los resultados acumulados.
-2. Cada criterio tiene un slider que muestra la calificación actual y permite ajustarla.
-3. El slider va de 1.0 a 7.0 con incrementos de 0.1 (o solo enteros si la rúbrica lo define).
-4. Al mover un slider, la nota estimada se recalcula en tiempo real.
-5. El panel muestra la calificación actual, la ponderación y la contribución a la nota final.
-6. Los sliders de criterios excluyentes se resaltan si están bajo el umbral.
+1. En desktop, existe un **panel derecho** (`lg:col-span-2`) que muestra los resultados acumulados, **sticky** en la vista con `sticky top-20`, altura máxima `max-h-[calc(100vh-8rem)]`.
+2. En móvil, el panel aparece debajo de las tarjetas como una sección separada.
+3. **Todos los items** (evaluados y pendientes) se muestran en el panel, dentro de un `ScrollArea` envuelto en un `div.relative.flex-1.min-h-0`.
+4. Cada item muestra: icono de estado (✓ evaluado / ○ pendiente), nombre, icono Shield si es excluyente, nota ponderada, nota actual, y un **slider**.
+5. El slider usa el componente `Slider` de shadcn/ui con: `min=1`, `max=7`, **`step=0.5`** (no 0.1), thumb `bg-[#E07A5F]` de 12px.
+6. Al mover el slider, se ejecuta `onValueChange` que:
+   - Actualiza el store: `store.setNuevaEvalNotas({ ...notas, [item.id]: v })`
+   - Si el item no estaba evaluado, lo marca: `scoredItemIds.add(item.id)`
+7. La nota estimada en el footer se **recalcula en tiempo real** con cada cambio de slider.
+8. Los items evaluados muestran un resumen del descriptor: `notaLabels[round(nota)] — etiqueta` + máx 2 bullets.
+9. Los items pendientes se muestran con `opacity-60`, slider en posición 4.0 (default).
+10. Hacer clic en cualquier item del panel derecho navega a ese item: `setCurrentItemIdx(idx)`.
+11. El item actualmente visible en la columna izquierda se destaca en el panel derecho con `border-[#E07A5F]/40 bg-[#FAF9F6] shadow-sm`.
 
 **Flujo Principal:**
-1. El evaluador abre el panel de resultados acumulados.
-2. Visualiza las calificaciones asignadas a cada criterio.
-3. Ajusta las calificaciones moviendo los sliders.
-4. Observa cómo cambia la nota estimada en tiempo real.
-5. Confirma los ajustes y continúa la evaluación.
+1. El evaluador selecciona una calificación haciendo clic en una tarjeta (columna izquierda).
+2. El resultado aparece inmediatamente en el panel derecho con el slider en la posición correspondiente.
+3. Si desea refinar, mueve el slider a un valor decimal (ej: 4.5, 5.5).
+4. La nota estimada se actualiza en tiempo real en el footer del panel.
+5. El evaluador puede hacer clic en cualquier item del panel derecho para navegar a él.
+6. Repite el proceso para todos los items.
 
 **Reglas de Negocio:**
-- Los sliders permiten ajustar calificaciones con la misma granularidad que la selección de tarjetas.
-- Si el slider se ajusta a un valor no entero y la rúbrica solo acepta enteros, se redondea al entero más cercano.
-- El ajuste por slider equivale a cambiar la selección en la tarjeta del item.
-- Los ajustes se reflejan inmediatamente en el flujo de evaluación.
+- El slider permite valores **decimales con granularidad 0.5** (ej: 4.0, 4.5, 5.0, 5.5...), a diferencia de las tarjetas que solo asignan enteros.
+- Mover el slider marca automáticamente el item como evaluado (no requiere clic en tarjeta).
+- El ajuste por slider **sobreescribe** la selección de tarjeta para ese item.
+- Los items no evaluados asumen nota 4.0 por defecto para el cálculo de la nota estimada.
+- La nota ponderada se calcula como `Math.round(nota * ponderacion * 100) / 100`.
 
 **Dependencias:**
-- Estado de evaluación con calificaciones actuales.
-- Componente Slider de shadcn/ui.
-- Cálculo de nota estimada en tiempo real.
+- Store: `nuevaEvalNotas`, `nuevaEvalCantidadEstudiantes`.
+- Estado local: `scoredItemIds`, `currentItemIdx`.
+- Componente `Slider` de shadcn/ui.
+- Componente `ScrollArea` de shadcn/ui para contener los items con scroll.
 
 ---
 
-### HU-38: Navegar entre items mediante indicadores de progreso
+### HU-38: Navegar entre items mediante indicadores de progreso y clic en panel derecho
 
 **Como** evaluador
-**Quiero** navegar entre los items de evaluación usando indicadores de progreso
+**Quiero** navegar entre los items de evaluación usando los indicadores de progreso y haciendo clic en items del panel derecho
 **Para** ir a un item específico sin tener que pasar por todos los intermedios
 
 **Criterios de Aceptación:**
-1. Se muestra una barra de progreso con indicadores para cada item del criterio.
-2. Cada indicador muestra: número de item, estado (sin evaluar / evaluado), y si es excluyente.
-3. Los items evaluados se muestran en verde, los pendientes en gris.
-4. Al hacer clic en un indicador, se navega directamente a ese item.
-5. El item actual se destaca en la barra de progreso.
-6. La barra es responsiva y permite scroll si hay muchos items.
+1. Debajo de las tarjetas de descriptores (columna izquierda) hay una barra de navegación con:
+   - Botón "Atrás" → `setNuevaEvalStep(2)` (vuelve al Paso 2)
+   - **Indicadores circulares**: un punto por cada item, con estados:
+     - Item actual: `bg-[#E07A5F]` con ancho expandido `w-5`
+     - Item evaluado: `bg-[#81B29A]` tamaño `w-2 h-2`
+     - Item pendiente: `bg-[#E5E0D8]` tamaño `w-2 h-2`
+   - Hacer clic en un círculo → `setCurrentItemIdx(idx)`
+   - Botón previo (ChevronLeft) → `setCurrentItemIdx(currentIdx - 1)`, solo visible si `currentIdx > 0`
+   - Botón siguiente (ArrowRight) → `setCurrentItemIdx(currentIdx + 1)`, solo visible si `currentIdx < length - 1`, **deshabilitado** si el item actual no está evaluado
+2. En el panel derecho, hacer clic en cualquier item → `setCurrentItemIdx(idx)` — esto navega al item correspondiente en la columna izquierda.
 
 **Flujo Principal:**
-1. El evaluador visualiza la barra de progreso durante la evaluación.
-2. Identifica items pendientes (en gris) y completados (en verde).
-3. Hace clic en un indicador para navegar a ese item.
-4. El sistema presenta el item seleccionado con su información y calificación actual.
-5. El evaluador puede revisar o modificar la calificación.
+1. El evaluador identifica items pendientes (gris) y completados (verde) en los indicadores.
+2. Hace clic en un indicador o en un item del panel derecho para navegar.
+3. El sistema presenta el item seleccionado con sus 7 tarjetas de descriptores.
+4. El evaluador puede revisar o modificar la calificación (tarjeta o slider).
 
 **Reglas de Negocio:**
-- Se puede navegar libremente entre items ya evaluados y pendientes.
-- No se puede completar la evaluación si hay items sin calificar.
+- Se puede navegar libremente entre items ya evaluados y pendientes mediante los círculos.
+- El botón "siguiente" (flecha derecha) está deshabilitado si el item actual no ha sido evaluado.
 - La navegación no elimina las calificaciones ya asignadas.
-- El indicador de un item excluyente muestra un icono distintivo (candado).
+- No existe indicador visual de excluyencia en los círculos de navegación.
 
 **Dependencias:**
-- Estado de evaluación con calificaciones parciales.
-- Componente de indicadores de progreso.
-- Tabla `RubricCriteria` para el orden y tipo de cada item.
+- Estado local: `currentItemIdx`, `scoredItemIds`.
+- `sortedItems` para determinar el orden de items.
 
 ---
 
@@ -1263,101 +1287,103 @@
 
 **Como** evaluador
 **Quiero** ver la nota estimada actualizada en tiempo real mientras asigno calificaciones
-**Para** tener una idea inmediata del resultado que obtendrá la evaluación con las calificaciones que estoy asignando
+**Para** tener una idea inmediata del resultado que obtendrá la evaluación
 
 **Criterios de Aceptación:**
-1. Se muestra un componente de nota estimada visible en todo momento durante la evaluación.
-2. La nota se actualiza instantáneamente al cambiar una calificación.
-3. Se muestra el valor numérico con un decimal (ej: "4.7").
-4. Se muestra una barra visual con la posición de la nota en la escala 1.0-7.0.
-5. La barra cambia de color según el rango: rojo (1.0-3.9), amarillo (4.0-4.9), verde (5.0-7.0).
-6. Si la regla Gatekeeper está activa, la nota estimada muestra "1.0 (Gatekeeper)" con indicador rojo.
-7. Si la regla Cascada aplica, se muestra un indicador naranja con la nota ajustada.
+1. En el **footer del panel derecho** (sección `shrink-0` debajo del ScrollArea), se muestra un componente "Nota estimada".
+2. La nota se **recalcula instantáneamente** al cambiar cualquier calificación (tarjeta o slider).
+3. Se muestra el valor numérico con 2 decimales: `Math.round(totalPond * 100) / 100`.
+4. El cálculo es: `totalPond = Σ(notaAsignada × ponderacion)` para todos los items, donde items no evaluados asumen nota 4.0.
+5. Junto a la nota se muestra un **indicador de estado**:
+   - Si `hasExcluyenteBajo` (algún item excluyente con nota ≤ 3): `AlertTriangle` + "Gatekeeper" en color `text-[#E07A5F]`
+   - Si `totalPond >= 4` (sin excluyente bajo): `CheckCircle2` + "Aprobación" en `text-[#81B29A]`
+   - Si `totalPond < 4` (sin excluyente bajo): `XCircle` + "Reprobación" en `text-[#E07A5F]`
+6. La nota estimada es **preliminar** — el cálculo final (con reglas Gatekeeper, Cascada y clamping) se realiza en el backend al crear la evaluación.
+7. El indicador Gatekeeper del panel derecho compara con umbral `≤ 3` (no `< 4`), lo cual es más estricto que la regla real del backend (`< 4.0`).
 
 **Flujo Principal:**
-1. El evaluador asigna una calificación a un item.
-2. El sistema recalcula la nota estimada con las reglas de negocio.
-3. Se actualiza la visualización de la nota en tiempo real.
+1. El evaluador asigna una calificación a un item (tarjeta o slider).
+2. El store se actualiza con la nueva nota.
+3. React re-renderiza el componente de nota estimada con el nuevo cálculo.
 4. El evaluador observa el impacto de cada calificación en el resultado.
 
 **Reglas de Negocio:**
-- El cálculo aplica las mismas reglas que el cálculo final: Gatekeeper → Cascada → Ponderación Normal.
-- La nota estimada es preliminar hasta que se complete y confirme la evaluación.
-- Se aplica clamping [1.0, 7.0] a la nota estimada.
-- Si un criterio no tiene calificación asignada, se asume 4.0 para el cálculo estimado (o se excluye).
+- El cálculo del panel es una **estimación simplificada** (suma ponderada). No aplica la regla Gatekeeper real del backend (que forzaría nota 1.0), solo muestra un indicador visual.
+- Si un item no tiene calificación, se asume 4.0 para el cálculo estimado.
+- El cálculo final real (con estrategias Gatekeeper/Cascada/Normal) se ejecuta en el backend al llamar `POST /api/evaluaciones/calcular`.
 
 **Dependencias:**
-- Estado de evaluación con calificaciones parciales.
+- Store: `nuevaEvalNotas`.
+- `sortedItems` con `ponderacion` y `esExcluyente` de cada item.
 - Lógica de cálculo de nota con reglas de negocio.
 - Componente visual de nota estimada.
 
 ---
 
-### HU-40: Ver indicador de gatekeeper cuando item excluyente está bajo 4.0
+### HU-40: Ver indicador de gatekeeper cuando item excluyente está bajo umbral
 
 **Como** evaluador
-**Quiero** ver un indicador de alerta cuando un item excluyente tiene calificación inferior a 4.0
-**Para** ser consciente inmediatamente de que la evaluación resultará en reprobación automática si no se mejora esa calificación
+**Quiero** ver un indicador de alerta cuando un item excluyente tiene calificación baja
+**Para** ser consciente de que la evaluación podría resultar en reprobación automática si no se mejora esa calificación
 
 **Criterios de Aceptación:**
-1. Cuando un criterio excluyente tiene calificación < 4.0, se muestra un indicador rojo de "Gatekeeper activo".
-2. El indicador aparece tanto en el panel del item como en el panel de nota estimada.
-3. El indicador especifica qué criterio activó el gatekeeper y su calificación actual.
-4. La nota estimada muestra "1.0" con indicación de Gatekeeper.
-5. El indicador persiste mientras el criterio excluyente esté bajo 4.0.
-6. Si el evaluador sube la calificación a ≥ 4.0, el indicador desaparece y la nota se recalcula normalmente.
-7. Se muestra un mensaje explicativo: "Nota final será 1.0 (Gatekeeper) si este criterio permanece bajo 4.0".
+1. En el footer del panel derecho, cuando algún item con `esExcluyente=true` tiene nota ≤ 3, se muestra `AlertTriangle` + "Gatekeeper" en color `text-[#E07A5F]`.
+2. **Nota importante**: El umbral del indicador en el frontend es `≤ 3` (nota ≤ 3.0), mientras que la regla real del backend Gatekeeper es `< 4.0`. El indicador frontend es una advertencia temprana, no el cálculo oficial.
+3. La nota estimada en el frontend **no se fuerza a 1.0** — solo muestra la suma ponderada real. La forzadura a 1.0 ocurre solo en el backend al calcular (`EvaluacionEstandarStrategy`).
+4. No se especifica qué item activó el Gatekeeper en el indicador del panel derecho (solo muestra el icono general).
+5. El indicador desaparece si todos los items excluyentes suben de 3.0.
+6. En el item header (columna izquierda), si el item está evaluado, se muestra "Evaluado con nota X" con color verde; no hay indicador Gatekeeper específico por item en la columna izquierda.
 
 **Flujo Principal:**
-1. El evaluador asigna una calificación < 4.0 a un criterio excluyente.
-2. El sistema detecta la activación del Gatekeeper.
-3. Se muestra el indicador de alerta en los paneles correspondientes.
-4. La nota estimada cambia a 1.0.
-5. El evaluador puede ajustar la calificación para desactivar el Gatekeeper.
+1. El evaluador asigna una calificación ≤ 3.0 a un criterio excluyente (ej: nota 3.0 o menos).
+2. El panel derecho detecta `hasExcluyenteBajo` y muestra `AlertTriangle` + "Gatekeeper".
+3. La nota estimada muestra la suma ponderada real (no 1.0).
+4. El evaluador puede ajustar la calificación (tarjeta o slider) para subir el item excluyente sobre 3.0.
 
 **Reglas de Negocio:**
-- Cualquier criterio excluyente con calificación < 4.0 activa el Gatekeeper.
-- Si hay múltiples criterios excluyentes bajo 4.0, se indican todos.
-- La activación del Gatekeeper es inmediata y se refleja en la nota estimada.
-- El Gatekeeper solo se desactiva si TODOS los criterios excluyentes están ≥ 4.0.
+- El indicador frontend usa umbral `≤ 3` (diferente del backend que usa `< 4.0`).
+- El indicador es **visual/informativo** — no modifica la nota estimada.
+- La regla Gatekeeper real (nota final = 1.0) se aplica solo en el backend al crear la evaluación.
+- Si hay múltiples items excluyentes bajo el umbral, el indicador es único (no discrimina cuáles).
 
 **Dependencias:**
-- Tabla `RubricCriteria` con `isExcluding = true` y `gatekeeperThreshold`.
-- Cálculo de nota estimada en tiempo real.
-- Componente de indicador de alerta.
+- Store: `nuevaEvalNotas`.
+- `sortedItems` con `esExcluyente` de cada item.
+- Cálculo `hasExcluyenteBajo` en el footer del panel derecho.
 
 ---
 
-### HU-41: Ver indicador de aprobación/reprobación
+### HU-41: Ver indicador de aprobación/reprobación en tiempo real
 
 **Como** evaluador
 **Quiero** ver un indicador claro de aprobación o reprobación mientras evalúo
 **Para** saber de un vistazo si, con las calificaciones actuales, el resultado sería aprobatorio o reprobatorio
 
 **Criterios de Aceptación:**
-1. Se muestra un indicador de aprobación/reprobación junto a la nota estimada.
-2. Si la nota estimada es ≥ 4.0 y no hay Gatekeeper activo, se muestra "APROBADO" en verde.
-3. Si la nota estimada es < 4.0 o hay Gatekeeper activo, se muestra "REPROBADO" en rojo.
-4. El indicador es grande y visible, usando iconos (check verde o X roja).
-5. El indicador se actualiza en tiempo real junto con la nota estimada.
-6. En caso de Cascada compensatoria, se muestra "APROBADO (con compensación)" en naranja.
+1. En el footer del panel derecho, junto a la nota estimada, se muestra un indicador de estado:
+   - `CheckCircle2` + "Aprobación" en `text-[#81B29A]` si `totalPond >= 4` y no hay Gatekeeper.
+   - `XCircle` + "Reprobación" en `text-[#E07A5F]` si `totalPond < 4` y no hay Gatekeeper.
+   - `AlertTriangle` + "Gatekeeper" en `text-[#E07A5F]` si hay algún excluyente bajo (prioridad sobre los otros).
+2. El indicador se actualiza en **tiempo real** con cada cambio de calificación.
+3. No existe indicador de "Cascada" en el frontend del Paso 3. La regla de Cascada solo se evalúa en el backend.
+4. No se muestra texto "APROBADO" ni "REPROBADO" en mayúsculas — se usan las etiquetas "Aprobación", "Reprobación" o "Gatekeeper".
 
 **Flujo Principal:**
-1. El evaluador asigna calificaciones.
-2. El sistema calcula la nota estimada y el estado resultante.
-3. Se muestra el indicador de aprobación/reprobación.
+1. El evaluador asigna calificaciones (tarjeta o slider).
+2. El sistema recalcula la nota estimada y el indicador de estado.
+3. Se muestra el indicador correspondiente: Aprobación / Reprobación / Gatekeeper.
 4. El indicador cambia dinámicamente según las calificaciones.
 
 **Reglas de Negocio:**
-- Aprobado: nota final ≥ 4.0 y sin Gatekeeper activo.
-- Reprobado: nota final < 4.0 o Gatekeeper activo (nota = 1.0).
-- Aprobado con compensación: Cascada activo pero compensado, nota ≥ 4.0.
-- El indicador es preliminar y se confirma al finalizar la evaluación.
+- El indicador Gatekeeper tiene **prioridad** sobre Aprobación/Reprobación.
+- Aprobación: suma ponderada ≥ 4.0 sin items excluyentes bajos.
+- Reprobación: suma ponderada < 4.0 sin items excluyentes bajos.
+- Gatekeeper: al menos un item excluyente con nota ≤ 3.0 (umbral frontend).
+- Estos indicadores son **estimaciones visuales** — el resultado oficial se calcula en el backend.
 
 **Dependencias:**
-- Lógica de cálculo con reglas de negocio.
-- Componente visual de indicador de estado.
-- Estado de evaluación actual.
+- Store: `nuevaEvalNotas`.
+- `sortedItems` con `ponderacion` y `esExcluyente` de cada item.
 
 ---
 

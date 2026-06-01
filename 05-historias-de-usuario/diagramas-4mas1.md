@@ -151,13 +151,20 @@ sequenceDiagram
     U->>E: Paso 2: Selecciona rúbrica
     E->>A: GET /api/rubricas/{id}
     A-->>E: Rúbrica con items y descriptores
-    E-->>U: Paso 3: Evaluacion por criterios
+    E-->>U: Paso 3: Evaluacion por criterios (mecánica completa)
     
-    loop Para cada criterio
-        U->>E: Selecciona nivel del descriptor
-        E-->>U: Auto-avance + nota estimada actualizada
+    loop Para cada item
+        U->>E: Ve item con 7 tarjetas de descriptores (1-7)
+        alt Click en tarjeta (entero)
+            U->>E: handleSelectNota(itemId, nota)
+            E-->>U: Tarjeta destacada + auto-avance 350ms
+        else Ajuste con slider (decimal step=0.5)
+            U->>E: Drag slider en panel derecho
+            E-->>U: Nota actualizada
+        end
     end
     
+    E-->>U: Nota estimada en tiempo real (Σ nota × ponderación)
     U->>E: Paso 4: Revisar y Calcular
     E->>A: POST /api/evaluaciones
     A-->>E: Resultado final
@@ -183,8 +190,9 @@ stateDiagram-v2
     Paso2 --> Paso3: Click "Continuar"
     
     Paso3: "Paso 3: Evaluar Criterios"
-    Paso3 --> Paso3: Califica cada item
-    Paso3 --> Paso3: Ajusta sliders
+    Paso3 --> Paso3: Click tarjeta (entero 1-7)
+    Paso3 --> Paso3: Ajusta slider (decimal 0.5)
+    Paso3 --> Paso3: Auto-avance 350ms
     Paso3 --> Paso4: Click "Continuar"
     
     Paso4: "Paso 4: Revisar y Calcular"
@@ -196,11 +204,13 @@ stateDiagram-v2
     Resultado --> [*]: Salir
 
     note right of Paso3
-        Para cada item:
-        - Ver informacion
-        - Seleccionar descriptor (1-7)
-        - Auto-avance
-        - Ver nota estimada
+        Mecánica de evaluación:
+        - Ver item actual con 7 tarjetas (1-7)
+        - Click tarjeta: handleSelectNota
+        - Slider panel derecho: step=0.5
+        - Auto-avance 350ms (no en último item)
+        - Nota estimada: Σ(nota × ponderación)
+        - Items no evaluados asumen 4.0
     end note
 ```
 
@@ -331,11 +341,14 @@ flowchart TD
         J -->|"SÍ"| L["Continua a evaluacion"]
     end
 
-    subgraph "Evaluacion"
-        M["Paso 3: Evalua cada criterio"]
-        N{"¿Gatekeeper activo?"]
+    subgraph "Evaluacion (Mecánica Completa)"
+        M["Ver item actual con 7 tarjetas (1-7)"]
+        M1{"¿Click tarjeta o slider?"}
+        M2["Click tarjeta: handleSelectNota<br/>(entero, auto-avance 350ms)"]
+        M3["Slider panel derecho:<br/>(decimal step=0.5)"]
+        N{"¿Gatekeeper activo?"}
         N -->|"SÍ"| O["Ve alerta roja<br/>Nota = 1.0"]
-        N -->|"NO"| P["Ve nota estimada"]
+        N -->|"NO"| P["Nota estimada real-time<br/>Σ(nota × ponderación)"]
         O --> Q["Ajusta calificacion"]
         P --> R["Todos los items calificados"]
         Q --> M
@@ -351,7 +364,9 @@ flowchart TD
 
     A --> B --> C
     E --> F --> G --> H --> I --> J --> L
-    L --> M --> N
+    L --> M --> M1
+    M1 -->|"Tarjeta"| M2 --> N
+    M1 -->|"Slider"| M3 --> N
     R --> S --> T --> U --> V --> W
 
     style K fill:#E07A5F,stroke:#3D405B,color:#fff

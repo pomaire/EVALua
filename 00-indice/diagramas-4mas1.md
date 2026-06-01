@@ -477,9 +477,19 @@ sequenceDiagram
     F->>API: GET /api/rubricas/{id}
     API-->>F: Rubrica con items y descriptores
 
-    Note over E,DB: --- PASO 3: Asignar puntajes ---
-    E->>F: Califica cada criterio (1-7)
-    F->>F: Acumula notas en store.nuevaEvalNotas
+    Note over E,DB: --- PASO 3: Asignar puntajes (Mecánica Completa) ---
+    loop Para cada item
+        E->>F: Ve item con 7 tarjetas de descriptores (1-7)
+        alt Click en tarjeta (entero 1-7)
+            E->>F: handleSelectNota(itemId, nota)
+            F->>F: Acumula nota + scoredItemIds.add(itemId)
+            Note right of F: Auto-avance 350ms al siguiente
+        else Ajuste con slider (decimal step=0.5)
+            E->>F: Drag slider en panel derecho
+            F->>F: Acumula nota decimal + scoredItemIds.add
+        end
+    end
+    Note right of F: Nota estimada: Σ(nota × ponderación)<br/>Items no evaluados asumen 4.0
 
     Note over E,DB: --- PASO 4: Crear y calcular ---
     E->>F: Click "Crear y Calcular"

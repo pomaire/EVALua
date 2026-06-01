@@ -974,22 +974,122 @@ Cada card es un `motion.button`:
 | Bullets | Máximo 3, texto `text-[11px] line-clamp-2` |
 | Sin descriptor | Texto italic `"Sin descriptor"` |
 
-#### 8.9.5 Auto-avance al Seleccionar Nota
+#### 8.9.5 Mecánica de Evaluación — Flujo Completo de Interacción
+
+> **Esta sección documenta el flujo exacto de interacción entre tarjetas, sliders y panel acumulado.**
+
+```
+┌──────────────────────────────────────────────────────────────────────┐
+│                    FLUJO DE INTERACCIÓN — PASO 3                     │
+├──────────────────────────────────────────────────────────────────────┤
+│                                                                      │
+│  1. EVALUADOR VE ITEM ACTUAL (columna izquierda)                    │
+│     ┌──────────────────────────────────────┐                         │
+│     │ Header: nombre, tipo, ponderación    │                         │
+│     │ + 7 tarjetas de descriptores (1-7)   │                         │
+│     └──────────────────────────────────────┘                         │
+│                    │                                                  │
+│                    ▼                                                  │
+│  2. CLICK EN TARJETA → handleSelectNota(itemId, nota)                │
+│     • Store: setNuevaEvalNotas({...notas, [itemId]: nota})           │
+│     • scoredItemIds.add(itemId)                                       │
+│     • Tarjeta destacada: ring + fondo + checkmark                    │
+│     • Panel derecho: slider se posiciona en nota, item marcado ✓     │
+│                    │                                                  │
+│                    ▼  350ms setTimeout                                │
+│  3. AUTO-AVANCE al siguiente item (si no es el último)               │
+│     • setCurrentItemIdx(currentIdx + 1)                              │
+│     • Columna izquierda muestra nuevo item con sus 7 tarjetas        │
+│     • Panel derecho destaca el nuevo item como "actual"              │
+│                    │                                                  │
+│                    ▼                                                  │
+│  4. REPETIR hasta completar todos los items                          │
+│     (o navegar manualmente con círculos / clic en panel derecho)     │
+│                    │                                                  │
+│          ┌─────────┴──────────┐                                      │
+│          ▼                    ▼                                      │
+│  5a. AJUSTE CON SLIDER    5b. RE-SELECCIÓN TARJETA                  │
+│  (panel derecho)           (columna izquierda)                       │
+│  • min=1, max=7,           • Sobreescribe nota                       │
+│    step=0.5                • Auto-avance 350ms                       │
+│  • Permite decimales                                                │
+│    (4.5, 5.5, etc)                                                   │
+│  • Marca item como evaluado                                          │
+│  • Recalcula nota estimada                                           │
+│          │                    │                                      │
+│          └─────────┬──────────┘                                      │
+│                    ▼                                                  │
+│  6. NOTA ESTIMADA EN TIEMPO REAL (footer panel derecho)              │
+│     • totalPond = Σ(nota × ponderación)                             │
+│     • Items no evaluados asumen 4.0                                  │
+│     • Indicador: Aprobación / Reprobación / Gatekeeper               │
+│                    │                                                  │
+│                    ▼                                                  │
+│  7. BOTÓN CONTINUAR (habilitado cuando allItemsScored)               │
+│     • Texto: "Continuar" o "Faltan N items"                         │
+│     • Navega a Paso 4                                                │
+│                                                                      │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+**Código fuente del handler central:**
 
 ```typescript
 const handleSelectNota = (itemId: string, nota: number) => {
-  store.setNuevaEvalNotas({ ...store.nuevaEvalNotas, [itemId]: nota });
-  scoredItemIds.add(itemId);
-  setScoredItemIds(new Set(scoredItemIds));
-  
-  const currentIdx = sortedItems.findIndex(item => item.id === itemId);
+  const newNotas = { ...store.nuevaEvalNotas, [itemId]: nota };
+  store.setNuevaEvalNotas(newNotas);
+  const newScored = new Set(scoredItemIds);
+  newScored.add(itemId);
+  setScoredItemIds(newScored);
+  // Auto-avance al siguiente item tras 350ms
+  const currentIdx = sortedItems.findIndex((item) => item.id === itemId);
   if (currentIdx < sortedItems.length - 1) {
-    setTimeout(() => setCurrentItemIdx(currentIdx + 1), 350); // Auto-avance con 350ms de delay
+    setTimeout(() => setCurrentItemIdx(currentIdx + 1), 350);
   }
+  // NOTA: No avanza al Paso 4 automáticamente, incluso en el último item
 };
 ```
 
-#### 8.9.6 Navegación entre Items
+**Código fuente del slider (panel derecho):**
+
+```typescript
+<Slider
+  value={[nota]}
+  min={1}
+  max={7}
+  step={0.5}  // Permite decimales: 4.0, 4.5, 5.0, 5.5...
+  onValueChange={([v]) => {
+    store.setNuevaEvalNotas({ ...store.nuevaEvalNotas, [item.id]: v });
+    if (!scoredItemIds.has(item.id)) {
+      const newScored = new Set(scoredItemIds);
+      newScored.add(item.id);
+      setScoredItemIds(newScored);
+    }
+  }}
+/>
+```
+
+**Diferencias entre tarjeta y slider:**
+
+| Aspecto | Tarjeta (columna izquierda) | Slider (panel derecho) |
+|---------|----------------------------|------------------------|
+| Valores | Enteros (1-7) | Decimales step=0.5 (1.0-7.0) |
+| Trigger | Click en botón | Drag del thumb |
+| Auto-avance | Sí (350ms) | No |
+| Marca evaluado | Sí | Sí |
+| Sobreescribe | Sí | Sí |
+| Descriptor visible | Bullets completos (3 máx) | Resumen (etiqueta + 2 bullets) |
+
+#### 8.9.6 Auto-avance al Seleccionar Nota
+
+**Comportamiento:**
+- Delay: **350ms** (no configurable)
+- Solo avanza si `currentIdx < sortedItems.length - 1`
+- **No** avanza al Paso 4 en el último item
+- No se puede cancelar ni desactivar
+- Si el evaluador navega manualmente durante los 350ms, el timeout puede sobreescribir la navegación
+
+#### 8.9.7 Navegación entre Items
 
 Debajo de las cards de descriptores:
 
@@ -1001,36 +1101,46 @@ Debajo de las cards de descriptores:
 | Botón previo | `ChevronLeft` → `setCurrentItemIdx(currentItemIdx - 1)` |
 | Botón siguiente | `ArrowRight` → `setCurrentItemIdx(currentItemIdx + 1)`, deshabilitado si item actual no evaluado |
 
-#### 8.9.7 Columna Derecha — Resultado Acumulado
+#### 8.9.8 Columna Derecha — Resultado Acumulado
 
 **Card sticky:** `sticky top-20 max-h-[calc(100vh-8rem)] flex flex-col overflow-hidden`
 
+**Estructura interna (3 capas):**
+
 ```
 ┌─────────────────────────────┐
-│ Resultado Acumulado         │  ← Header (shrink-0)
+│ Resultado Acumulado         │  ← CardHeader (shrink-0)
 │ Ajuste las notas con sliders│
 ├─────────────────────────────┤
 │ ┌─────────────────────────┐ │
-│ │ ScrollArea              │ │  ← Items con sliders (flex-1 min-h-0)
-│ │                         │ │
-│ │ ✓ Item 1    1.25  5.0  │ │
-│ │ [─────●──────────]      │ │
-│ │ Notable — etiqueta      │ │
-│ │ • Bullet 1 • Bullet 2  │ │
-│ │                         │ │
-│ │ ✓ Item 2    0.80  4.0  │ │
-│ │ [────────●────────]     │ │
-│ │                         │ │
-│ │ ○ Item 3    (pendiente) │ │
-│ │ [─────────●───────]     │ │
+│ │<div.relative.flex-1    >│ │  ← Contenedor con overflow constraint
+│ │ ┌─────────────────────┐ │ │
+│ │ │ ScrollArea (h-full) │ │ │  ← Items con sliders (scrollable)
+│ │ │                     │ │ │
+│ │ │ ✓ Item 1   1.25 5.0│ │ │
+│ │ │ [─────●──────────]  │ │ │
+│ │ │ Notable — etiqueta  │ │ │
+│ │ │ • Bullet 1 • B. 2  │ │ │
+│ │ │                     │ │ │
+│ │ │ ✓ Item 2   0.80 4.0│ │ │
+│ │ │ [────────●────────] │ │ │
+│ │ │                     │ │ │
+│ │ │ ○ Item 3  (pend.)  │ │ │
+│ │ │ [─────────●───────] │ │ │
+│ │ └─────────────────────┘ │ │
+│ │</div>                    │ │
 │ └─────────────────────────┘ │
 ├─────────────────────────────┤
-│ Nota estimada: 5.2          │  ← Footer (shrink-0)
+│ Nota estimada: 5.2          │  ← Footer (shrink-0, border-t)
 │ [✓ Aprobación]              │
 │                             │
 │ [Continuar]                 │
 └─────────────────────────────┘
 ```
+
+> **Importante:** El `ScrollArea` está envuelto en `<div className="relative flex-1 min-h-0">` para
+> evitar que los items se desborden sobre el footer (nota estimada y botón). Sin este wrapper,
+> el contenido scrolleable flotaría sobre los elementos inferiores.
 
 **Cada item en el panel derecho:**
 

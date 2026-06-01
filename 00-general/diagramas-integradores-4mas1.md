@@ -267,15 +267,25 @@ sequenceDiagram
     REPO-->>API_R: RubricaResultDTO
     API_R-->>UI: JSON con matriz de descriptores
 
-    Note over E,DB: === ETAPA 3: Evaluar Criterios [HU-33..41] ===
+    Note over E,DB: === ETAPA 3: Evaluar Criterios — Mecánica Completa [HU-33..41] ===
     loop Para cada ItemCriterio
-        E->>UI: Ve descriptor contextualizado
+        E->>UI: Ve item actual con 7 tarjetas de descriptores (1-7)
         Note over UI: findDescriptor(): fallback ICI/IEI/ANONIMO
-        E->>UI: Selecciona nivel 1-7
-        UI->>ST: setNuevaEvalNotas({itemId: nota})
-        UI->>UI: Calcula nota estimada en tiempo real
+        alt Click en tarjeta (entero 1-7)
+            E->>UI: handleSelectNota(itemId, nota)
+            UI->>ST: setNuevaEvalNotas({itemId: nota})
+            UI->>UI: scoredItemIds.add(itemId)
+            UI->>UI: Tarjeta destacada (ring + checkmark)
+            Note right of UI: Auto-avance 350ms al siguiente item
+        else Ajuste con slider (decimal step=0.5)
+            E->>UI: Drag slider en panel derecho
+            UI->>ST: setNuevaEvalNotas({itemId: v})
+            UI->>UI: scoredItemIds.add(itemId)
+        end
+        UI->>UI: Nota estimada en tiempo real
+        Note right of UI: totalPond = Σ(nota × ponderación)<br/>Items no evaluados asumen 4.0
         
-        alt Gatekeeper activo (item excluyente &lt; 4.0)
+        alt Gatekeeper activo (item excluyente < 4.0)
             UI-->>E: Alerta roja: "Nota será 1.0"
         end
     end
@@ -649,10 +659,11 @@ flowchart TD
 
     subgraph "Doc 03+04+05: Evaluacion"
         H["Paso 3: Criterios<br/>descriptores contextualizados"]
-        I["Registra puntajes [1-7]"]
+        H1["Click tarjeta (1-7) o Slider (0.5)"]
+        I["Registra puntajes con handleSelectNota"]
         J{"Gatekeeper?"}
         K["Alerta: nota = 1.0"]
-        L["Nota estimada en tiempo real"]
+        L["Nota estimada real-time<br/>Σ(nota × ponderación), no-eval = 4.0"]
     end
 
     subgraph "Doc 02+04+01: Calculo"
@@ -672,7 +683,7 @@ flowchart TD
     A --> B
     B -->|"NO"| C --> D
     B -->|"SÍ"| D
-    D --> E --> F --> G --> H --> I --> J
+    D --> E --> F --> G --> H --> H1 --> I --> J
     J -->|"SÍ"| K --> I
     J -->|"NO"| L --> M
     M --> N --> O --> P --> Q --> R
